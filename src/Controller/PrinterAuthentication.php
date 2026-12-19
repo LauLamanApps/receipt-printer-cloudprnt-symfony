@@ -4,27 +4,40 @@ declare(strict_types=1);
 
 namespace LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller;
 
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Protocol\MacAddress;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Security\BasicAuthenticator;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Security\CurrentPrinterAccount;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Security\PrinterAuthenticatorInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Checks the configured user name and password, if any, for the endpoints.
+ * Asks the configured authenticator, if any, whether a printer may use the endpoints.
  *
  * @internal
  */
 final readonly class PrinterAuthentication
 {
     public function __construct(
-        private ?BasicAuthenticator $authenticator = null,
+        private ?PrinterAuthenticatorInterface $authenticator = null,
     ) {
     }
 
-    public function isAuthorized(Request $request): bool
+    public function isAuthorized(Request $request, string $printerMac): bool
     {
-        return $this->authenticator === null
-            || $this->authenticator->accepts($request->getUser(), $request->getPassword());
+        if ($this->authenticator === null) {
+            return true;
+        }
+
+        $account = $this->authenticator->authenticate(
+            MacAddress::normalize($printerMac),
+            $request->getUser(),
+            $request->getPassword()
+        );
+        $request->attributes->set(CurrentPrinterAccount::REQUEST_ATTRIBUTE, $account);
+
+        return $account !== null;
     }
 
     public function challenge(): Response

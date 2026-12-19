@@ -23,12 +23,13 @@ final readonly class ConfirmJobController
 
     public function __invoke(Request $request): Response
     {
-        if (!$this->authentication->isAuthorized($request)) {
+        $printerMac = (string) $request->query->get('mac', '');
+        if (!$this->authentication->isAuthorized($request, $printerMac)) {
             return $this->authentication->challenge();
         }
 
         $this->server->confirmJob(new JobConfirmation(
-            printerMac: (string) $request->query->get('mac', ''),
+            printerMac: $printerMac,
             token: $request->query->get('token'),
             code: rawurldecode((string) $request->query->get('code', '200 OK')),
             uniqueId: $request->query->get('uid'),

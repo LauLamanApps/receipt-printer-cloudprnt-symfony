@@ -7,7 +7,7 @@ namespace Tests\Unit\LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony;
 use Doctrine\Common\EventManager;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
-use Doctrine\ORM\Mapping\Driver\SimplifiedXmlDriver;
+use Doctrine\ORM\Mapping\Driver\AttributeDriver;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrinterRepository;
@@ -37,13 +37,12 @@ final class DoctrineStorageTest extends TestCase
     /** @param array<class-string, string> $tables */
     private static function createEntityManager(array $tables = []): EntityManager
     {
-        $mappings = \dirname(__DIR__, 2) . '/config/doctrine';
         $config = ORMSetup::createConfiguration(isDevMode: true);
         $config->enableNativeLazyObjects(true);
-        $config->setMetadataDriverImpl(new SimplifiedXmlDriver([
-            $mappings . '/entity' => 'LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine',
-            $mappings . '/printer' => 'LauLamanApps\ReceiptPrinter\CloudPrnt\Printer',
-        ], isXsdValidationEnabled: true));
+        $config->setMetadataDriverImpl(new AttributeDriver([
+            \dirname((string) (new \ReflectionClass(DoctrinePrintJob::class))->getFileName()),
+            \dirname((string) (new \ReflectionClass(CloudPrntPrinter::class))->getFileName()),
+        ]));
         $eventManager = new EventManager();
         $eventManager->addEventListener('loadClassMetadata', new TableNameListener($tables));
 

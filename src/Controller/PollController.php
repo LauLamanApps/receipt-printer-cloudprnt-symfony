@@ -23,11 +23,12 @@ final readonly class PollController
 
     public function __invoke(Request $request): Response
     {
-        if (!$this->authentication->isAuthorized($request)) {
+        $data = json_decode($request->getContent(), true);
+        $printerMac = \is_array($data) && \is_string($data['printerMAC'] ?? null) ? $data['printerMAC'] : '';
+        if (!$this->authentication->isAuthorized($request, $printerMac)) {
             return $this->authentication->challenge();
         }
 
-        $data = json_decode($request->getContent(), true);
         if (!\is_array($data)) {
             return new JsonResponse(['error' => 'Invalid CloudPRNT poll body'], Response::HTTP_BAD_REQUEST);
         }

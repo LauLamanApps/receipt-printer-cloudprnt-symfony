@@ -23,12 +23,13 @@ final readonly class DownloadJobController
 
     public function __invoke(Request $request): Response
     {
-        if (!$this->authentication->isAuthorized($request)) {
+        $printerMac = (string) $request->query->get('mac', '');
+        if (!$this->authentication->isAuthorized($request, $printerMac)) {
             return $this->authentication->challenge();
         }
 
         $job = $this->server->getJob(new JobRequest(
-            printerMac: (string) $request->query->get('mac', ''),
+            printerMac: $printerMac,
             token: $request->query->get('token'),
             type: $request->query->get('type'),
             uniqueId: $request->query->get('uid'),

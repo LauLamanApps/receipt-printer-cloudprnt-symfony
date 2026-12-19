@@ -20,13 +20,15 @@ LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\LauLamanAppsReceiptPrinterCloudPrn
 ```yaml
 # config/packages/receipt_printer_cloudprnt.yaml
 receipt_printer_cloudprnt:
-    queue: doctrine   # or "filesystem" (default) with queue_dir
+    queue: doctrine   # or "filesystem" (default) with queue_dir, or your own service
     # queue_dir: '%kernel.project_dir%/var/cloudprnt'
+    # printers: doctrine # or "none", or your own service; see "Tracking printers"
     # tables:         # only for "doctrine"; these are the defaults
     #     printer: cloudprnt_printer
     #     print_job: cloudprnt_print_job
     # username: '%env(CLOUDPRNT_USERNAME)%'
     # password: '%env(CLOUDPRNT_PASSWORD)%'
+    # authenticator: App\CloudPrnt\PrinterAuthenticator # instead of username and password
 ```
 
 ```yaml
@@ -53,13 +55,99 @@ diff creates new, empty tables and drops the old ones.
 `queue: doctrine` stores more about a printer since 1.1. Generate and run a
 migration when deploying: polls fail while the new columns are missing.
 
+### Tracking printers
+
+The bundle can remember every printer that polls, with its status, model and
+paper width. This is needed for the `Printer*` events, `PrinterRepositoryInterface`
+and [detected printers](#detected-printers). The `printers` setting chooses how,
+independent of the queue:
+
+| `printers` | |
+|---|---|
+| `doctrine` | in the `cloudprnt_printer` table; the default with `queue: doctrine` |
+| `none` | printers are not tracked; the default with other queues |
+| a service id | your own `PrinterRepositoryInterface` |
+
+### Your own job queue
+
+Implement `PrintJobQueueInterface` to keep jobs somewhere else, such as Redis,
+and configure the service id:
+
+```yaml
+receipt_printer_cloudprnt:
+    queue: App\CloudPrnt\RedisPrintJobQueue
+```
+
+The interface documents what each method must do. Most importantly, a job stays
+available until `complete()` or `remove()`, because a printer may download it
+more than once. Keep the job's `token`, `printerMac`, `payload` (binary) and
+`mediaType`.
+
+To serve jobs per account, store the account with each job and inject
+`CurrentPrinterAccount`. While a printer makes a request, `get()` returns what
+your [authenticator](#your-own-authenticator) returned:
+
+```php
+public function peek(string $printerMac): ?PrintJob
+{
+    return $this->firstJob($this->account->get(), $printerMac);
+}
+```
+
+Use it in `peek()`, `find()`, `markDownloaded()` and `complete()`. It is `null`
+when your application calls `enqueue()` or `remove()`, so determine the account
+there yourself.
+
+Enqueue through the autowired `PrintJobQueueInterface`, not through your class:
+the bundle wraps your queue to dispatch the job events. Set `printers: doctrine`
+to also [track printers](#tracking-printers).
+
 ## Securing the endpoint
 
-Without `username` and `password` anyone who can reach the endpoint can download
+Without `username` and `password`, or your own `authenticator`, anyone who can reach the endpoint can download
 print jobs. With them set, requests without those credentials get a 401. Enter
 the same ones in the printer's CloudPRNT settings (at most 63 characters each)
 and use https. If a Symfony firewall with its own `http_basic` already protects
 the path, leave them out.
+
+### Your own authenticator
+
+To give every customer, location or printer its own login, implement
+`PrinterAuthenticatorInterface` and configure the service instead of `username`
+and `password`. Return the account that logged in, or `null` to refuse the
+printer with a 401:
+
+```php
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Security\PrinterAuthenticatorInterface;
+
+final readonly class PrinterAuthenticator implements PrinterAuthenticatorInterface
+{
+    public function __construct(private CustomerRepository $customers) {} // your own storage
+
+    public function authenticate(string $printerMac, ?string $username, #[\SensitiveParameter] ?string $password): ?string
+    {
+        $customer = $this->customers->findByPrinterLogin($username ?? '');
+        if ($customer === null || !hash_equals($customer->printerPassword, $password ?? '')) {
+            return null;
+        }
+
+        return $customer->ownsPrinter($printerMac) ? $customer->id : null;
+    }
+}
+```
+
+```yaml
+receipt_printer_cloudprnt:
+    authenticator: App\CloudPrnt\PrinterAuthenticator
+```
+
+It is called on every poll, so every few seconds per printer. The MAC address is
+only what the request claims. The built-in queues look up jobs by MAC address
+alone, so check that the printer belongs to the account as above. If printers
+move between accounts, use [your own queue](#your-own-job-queue) and keep the
+jobs per account.
+
+### Certificates
 
 Printers trust the usual public certificate authorities. For a server without
 such a certificate, create one for the host names and IP addresses in the
@@ -100,7 +188,7 @@ next poll. Without that bundle, enqueue a `PrintJob` on the autowired
 
 ### Detected printers
 
-With `queue: doctrine`, a printer needs no configuration at all. It is asked for
+When [printers are tracked](#tracking-printers), a printer needs no configuration at all. It is asked for
 its type and paper width when it first polls, and the autowired
 `ReceiptPrinterFactory` picks the right settings from the answers:
 
@@ -143,7 +231,7 @@ final readonly class RetryTimedOutJobs
 }
 ```
 
-The `Printer*` events need `queue: doctrine`; job events work with every queue.
+The `Printer*` events need [tracked printers](#tracking-printers); job events always work.
 Listeners run while the printer waits for its response, so hand slow work to
 Messenger. An exception in a listener makes the request fail.
 
