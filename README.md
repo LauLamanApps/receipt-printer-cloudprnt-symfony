@@ -170,3 +170,7 @@ Jobs are `DoctrinePrintJob` entities with a status (`queued`, `downloaded`,
 composer install
 composer test
 ```
+
+## License
+
+[MIT](LICENSE)
