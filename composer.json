@@ -20,7 +20,7 @@
   ],
   "require": {
     "php": "^8.2",
-    "laulamanapps/receipt-printer-cloudprnt": "^1.2",
+    "laulamanapps/receipt-printer-cloudprnt": "^1.1",
     "symfony/config": "^8.2",
     "symfony/dependency-injection": "^8.2",
     "symfony/http-foundation": "^8.2",

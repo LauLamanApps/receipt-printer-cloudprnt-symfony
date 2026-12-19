@@ -19,6 +19,7 @@ use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\DownloadJobControll
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\PollController;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\PrinterAuthentication;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\DependencyInjection\UseEventDispatchingQueuePass;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\CloudPrntPrinterMappingDriver;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrinterRepository;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrintJob;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrintJobQueue;
@@ -28,6 +29,7 @@ use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Security\SharedCredentialsAuth
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 
@@ -54,10 +56,11 @@ final class LauLamanAppsReceiptPrinterCloudPrntBundle extends AbstractBundle
                 [__DIR__ . '/Doctrine'],
                 enabledParameter: self::DOCTRINE_QUEUE_PARAMETER,
             ));
-            $container->addCompilerPass(DoctrineOrmMappingsPass::createAttributeMappingDriver(
+            $container->addCompilerPass(new DoctrineOrmMappingsPass(
+                new Definition(CloudPrntPrinterMappingDriver::class),
                 ['LauLamanApps\ReceiptPrinter\CloudPrnt\Printer'],
-                [\dirname((string) (new \ReflectionClass(CloudPrntPrinter::class))->getFileName())],
-                enabledParameter: self::DOCTRINE_PRINTERS_PARAMETER,
+                [],
+                self::DOCTRINE_PRINTERS_PARAMETER,
             ));
         }
     }
