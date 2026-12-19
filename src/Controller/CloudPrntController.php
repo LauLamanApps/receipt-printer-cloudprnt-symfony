@@ -7,6 +7,7 @@ namespace LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Protocol\JobConfirmation;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Protocol\JobRequest;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Protocol\PollRequest;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Security\BasicAuthenticator;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Server\CloudPrntServer;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -20,11 +21,16 @@ final readonly class CloudPrntController
 {
     public function __construct(
         private CloudPrntServer $server,
+        private ?BasicAuthenticator $authenticator = null,
     ) {
     }
 
     public function poll(Request $request): JsonResponse
     {
+        if (!$this->isAuthorized($request)) {
+            return $this->unauthorized();
+        }
+
         $data = json_decode($request->getContent(), true);
         if (!\is_array($data)) {
             return new JsonResponse(['error' => 'Invalid CloudPRNT poll body'], Response::HTTP_BAD_REQUEST);
@@ -35,6 +41,10 @@ final readonly class CloudPrntController
 
     public function getJob(Request $request): Response
     {
+        if (!$this->isAuthorized($request)) {
+            return $this->unauthorized();
+        }
+
         $job = $this->server->getJob(new JobRequest(
             printerMac: (string) $request->query->get('mac', ''),
             token: $request->query->get('token'),
@@ -51,6 +61,10 @@ final readonly class CloudPrntController
 
     public function confirmJob(Request $request): JsonResponse
     {
+        if (!$this->isAuthorized($request)) {
+            return $this->unauthorized();
+        }
+
         $this->server->confirmJob(new JobConfirmation(
             printerMac: (string) $request->query->get('mac', ''),
             token: $request->query->get('token'),
@@ -59,5 +73,20 @@ final readonly class CloudPrntController
         ));
 
         return new JsonResponse([]);
+    }
+
+    private function isAuthorized(Request $request): bool
+    {
+        return $this->authenticator === null
+            || $this->authenticator->accepts($request->getUser(), $request->getPassword());
+    }
+
+    private function unauthorized(): JsonResponse
+    {
+        return new JsonResponse(
+            ['error' => 'Invalid CloudPRNT user name or password'],
+            Response::HTTP_UNAUTHORIZED,
+            ['WWW-Authenticate' => BasicAuthenticator::CHALLENGE]
+        );
     }
 }

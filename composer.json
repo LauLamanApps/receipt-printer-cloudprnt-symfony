@@ -50,7 +50,7 @@
   ],
   "require": {
     "php": "^8.2",
-    "laulamanapps/receipt-printer-cloudprnt": "^1.0",
+    "laulamanapps/receipt-printer-cloudprnt": "^1.1",
     "symfony/config": "^8.2",
     "symfony/dependency-injection": "^8.2",
     "symfony/http-foundation": "^8.2",
@@ -64,10 +64,12 @@
     "laulamanapps/receipt-printer-driver-star-micronics": "^1.0",
     "laulamanapps/receipt-printer-symfony": "^1.0",
     "symfony/cache": "^8.2",
+    "symfony/console": "^8.2",
     "symfony/event-dispatcher": "^8.2"
   },
   "suggest": {
     "doctrine/doctrine-bundle": "To store jobs and printers in the database (queue: doctrine); requires doctrine/orm",
+    "symfony/console": "To generate certificates with receipt-printer:cloudprnt:certificate",
     "laulamanapps/receipt-printer-symfony": "To configure printers with the \"cloudprnt\" transport"
   },
   "autoload": {

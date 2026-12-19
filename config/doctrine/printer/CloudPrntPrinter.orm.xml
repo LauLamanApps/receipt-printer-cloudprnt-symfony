@@ -11,5 +11,14 @@
         <field name="printingInProgress" column="printing_in_progress" type="boolean"/>
         <field name="firstSeenAt" column="first_seen_at" type="datetime_immutable"/>
         <field name="lastSeenAt" column="last_seen_at" type="datetime_immutable"/>
+        <field name="clientType" column="client_type" length="255" nullable="true"/>
+        <field name="clientVersion" column="client_version" length="255" nullable="true"/>
+        <field name="mediaTypes" column="media_types" type="text" nullable="true"/>
+        <field name="paperWidthMm" column="paper_width_mm" type="float" nullable="true"/>
+        <field name="printWidthMm" column="print_width_mm" type="float" nullable="true"/>
+        <field name="detailsRequestedAt" column="details_requested_at" type="datetime_immutable" nullable="true"/>
+        <field name="detailsReceivedAt" column="details_received_at" type="datetime_immutable" nullable="true"/>
+        <field name="model" column="model" length="255" nullable="true"/>
+        <field name="configuredPaperWidthMm" column="configured_paper_width_mm" type="smallint" nullable="true"/>
     </entity>
 </doctrine-mapping>

@@ -25,6 +25,8 @@ receipt_printer_cloudprnt:
     # tables:         # only for "doctrine"; these are the defaults
     #     printer: cloudprnt_printer
     #     print_job: cloudprnt_print_job
+    # username: '%env(CLOUDPRNT_USERNAME)%'
+    # password: '%env(CLOUDPRNT_PASSWORD)%'
 ```
 
 ```yaml
@@ -35,8 +37,7 @@ receipt_printer_cloudprnt:
     trailing_slash_on_root: false
 ```
 
-Point the printer's CloudPRNT server URL at `https://your-app/cloudprnt`. The
-endpoint has no authentication of its own; protect it with a Symfony firewall.
+Point the printer's CloudPRNT server URL at `https://your-app/cloudprnt`.
 
 With `queue: doctrine` jobs are stored in the `cloudprnt_print_job` table and
 printers that poll in `cloudprnt_printer`. The entity mappings are registered
@@ -46,6 +47,35 @@ automatically: just generate and run a migration
 Both table names can be changed under `tables`. If the tables already hold data,
 write the migration by hand with `ALTER TABLE ... RENAME TO ...`: a generated
 diff creates new, empty tables and drops the old ones.
+
+### Upgrading from 1.0
+
+`queue: doctrine` stores more about a printer since 1.1. Generate and run a
+migration when deploying: polls fail while the new columns are missing.
+
+## Securing the endpoint
+
+Without `username` and `password` anyone who can reach the endpoint can download
+print jobs. With them set, requests without those credentials get a 401. Enter
+the same ones in the printer's CloudPRNT settings (at most 63 characters each)
+and use https. If a Symfony firewall with its own `http_basic` already protects
+the path, leave them out.
+
+Printers trust the usual public certificate authorities. For a server without
+such a certificate, create one for the host names and IP addresses in the
+printer's server URL:
+
+```bash
+bin/console receipt-printer:cloudprnt:certificate printers.example.com 10.0.0.5
+```
+
+This writes to `config/cloudprnt-tls` (change it with `--dir`):
+
+1. Install `server.pem` and `server.key` in the web server.
+2. In the printer's web configuration open *CloudPRNT*, choose *Use custom
+   CA-Certificate set* as HTTPS trust level and upload `ca.pem`.
+3. Keep `ca.key` secret. Run the command again before the server certificate
+   expires; it reuses the CA, so the printers need no new upload.
 
 ## Printing
 
@@ -68,6 +98,20 @@ receipt_printer:
 next poll. Without that bundle, enqueue a `PrintJob` on the autowired
 `PrintJobQueueInterface`, or build a `Printer` with `CloudPrntQueueTransport`.
 
+### Detected printers
+
+With `queue: doctrine`, a printer needs no configuration at all. It is asked for
+its type and paper width when it first polls, and the autowired
+`ReceiptPrinterFactory` picks the right settings from the answers:
+
+```php
+$factory->create($printers->findByMac('00:11:62:aa:bb:cc'))->print($receipt);
+```
+
+It throws `PrinterNotConfigured` when those are unknown or unsupported. Set them
+yourself with `$printer->configure('TSP650 II', PaperWidth::LARGE)`, which also
+overrules what the printer reports.
+
 ### Events
 
 CloudPRNT events are regular Symfony events, from the
@@ -76,6 +120,7 @@ CloudPRNT events are regular Symfony events, from the
 | Event | When |
 |---|---|
 | `PrinterDetected` | an unknown printer polls for the first time |
+| `PrinterIdentified` | a printer reported its type, media types or paper width |
 | `PrinterPolled` | every poll (every few seconds: keep listeners cheap) |
 | `PrinterStatusChanged` | the status code changed, e.g. `200 OK` → `410 Out of paper` |
 | `PrinterStartedPrinting` / `PrinterFinishedPrinting` | the reported printing state changed between two polls |

@@ -9,6 +9,7 @@ use LauLamanApps\ReceiptPrinter\Application\Printer;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Event\JobPrinted;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Printer\PrinterRepositoryInterface;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Server\CloudPrntServer;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Command\GenerateCertificateCommand;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\CloudPrntController;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrinterRepository;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrintJobQueue;
@@ -16,6 +17,9 @@ use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\LauLamanAppsReceiptPrinterClou
 use LauLamanApps\ReceiptPrinter\Symfony\LauLamanAppsReceiptPrinterBundle;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\DependencyInjection\Alias;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -52,6 +56,7 @@ final class CloudPrntIntegrationTest extends TestCase
         $container->setParameter('kernel.environment', 'test');
         $container->setParameter('kernel.build_dir', sys_get_temp_dir());
         $container->setParameter('kernel.debug', false);
+        $container->setParameter('kernel.project_dir', sys_get_temp_dir());
 
         $bundles = [
             [new LauLamanAppsReceiptPrinterBundle(), [
@@ -190,6 +195,67 @@ final class CloudPrntIntegrationTest extends TestCase
         $response = $controller->poll(Request::create('/cloudprnt', 'POST', content: 'not-json'));
 
         $this->assertSame(400, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function itRequiresTheConfiguredCredentialsOnEveryEndpoint(): void
+    {
+        $controller = $this->compileContainer(config: ['username' => 'printer', 'password' => 's3cret'])
+            ->get(CloudPrntController::class);
+
+        $request = static function (string $method, ?string $password): Request {
+            $server = $password === null ? [] : ['PHP_AUTH_USER' => 'printer', 'PHP_AUTH_PW' => $password];
+
+            return Request::create(
+                '/cloudprnt?' . http_build_query(['mac' => self::MAC]),
+                $method,
+                server: $server,
+                content: json_encode(['printerMAC' => self::MAC])
+            );
+        };
+
+        foreach ([null, 'wrong'] as $password) {
+            foreach (['poll' => 'POST', 'getJob' => 'GET', 'confirmJob' => 'DELETE'] as $action => $method) {
+                $response = $controller->$action($request($method, $password));
+                $this->assertSame(401, $response->getStatusCode(), $action);
+                $this->assertStringStartsWith('Basic realm=', (string) $response->headers->get('WWW-Authenticate'));
+            }
+        }
+
+        $this->assertSame(200, $controller->poll($request('POST', 's3cret'))->getStatusCode());
+        $this->assertSame(404, $controller->getJob($request('GET', 's3cret'))->getStatusCode());
+        $this->assertSame(200, $controller->confirmJob($request('DELETE', 's3cret'))->getStatusCode());
+    }
+
+    #[Test]
+    public function itRejectsAUserNameWithoutPassword(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->compileContainer(config: ['username' => 'printer']);
+    }
+
+    #[Test]
+    public function itGeneratesCertificatesAndReusesTheAuthority(): void
+    {
+        $command = new Command('test');
+        $command->setCode(new GenerateCertificateCommand($this->queueDir));
+        $tester = new CommandTester($command);
+
+        $tester->execute(['hosts' => ['printers.example.com']]);
+        $tester->assertCommandIsSuccessful();
+        $authority = file_get_contents($this->queueDir . '/ca.pem');
+        $server = file_get_contents($this->queueDir . '/server.pem');
+        $this->assertSame(1, openssl_x509_verify($server, $authority));
+        $this->assertSame(0600, fileperms($this->queueDir . '/ca.key') & 0777);
+        $this->assertSame(0600, fileperms($this->queueDir . '/server.key') & 0777);
+
+        $tester->execute(['hosts' => ['10.0.0.5']]);
+        $this->assertStringEqualsFile($this->queueDir . '/ca.pem', $authority);
+        $this->assertStringNotEqualsFile($this->queueDir . '/server.pem', $server);
+
+        unlink($this->queueDir . '/ca.key');
+        $this->assertSame(Command::FAILURE, $tester->execute(['hosts' => ['10.0.0.5']]));
+        $this->assertStringEqualsFile($this->queueDir . '/ca.pem', $authority);
     }
 
     #[Test]

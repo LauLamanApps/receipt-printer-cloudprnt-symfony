@@ -19,6 +19,7 @@ use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrintJobQueue
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\TableNameListener;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Queue\PrintJob;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Queue\PrintJobStatus;
+use LauLamanApps\ReceiptPrinter\Domain\Enum\PaperWidth;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -54,6 +55,32 @@ final class DoctrineStorageTest extends TestCase
         (new SchemaTool($entityManager))->createSchema($entityManager->getMetadataFactory()->getAllMetadata());
 
         return $entityManager;
+    }
+
+    #[Test]
+    public function itStoresWhatAPrinterReportsAndIsConfiguredAs(): void
+    {
+        $repository = new DoctrinePrinterRepository($this->entityManager);
+        $printer = (new PrinterTracker($repository))->track(PollRequest::fromArray([
+            'printerMAC' => self::MAC,
+            'clientAction' => [
+                ['request' => 'ClientType', 'result' => 'Star mC-Print2'],
+                ['request' => 'Encodings', 'result' => 'application/vnd.star.starprnt; text/plain'],
+                ['request' => 'PageInfo', 'result' => ['paperWidth' => '58', 'printWidth' => '48']],
+            ],
+        ]));
+        $printer->configure('mC-Print3', PaperWidth::LARGE);
+        $repository->save($printer);
+        $this->entityManager->clear();
+
+        $printer = $repository->findByMac(self::MAC);
+        $this->assertSame('Star mC-Print2', $printer?->getClientType());
+        $this->assertSame(['application/vnd.star.starprnt', 'text/plain'], $printer->getMediaTypes());
+        $this->assertSame(58.0, $printer->getPaperWidthMm());
+        $this->assertSame(48.0, $printer->getPrintWidthMm());
+        $this->assertSame('mC-Print3', $printer->getModel());
+        $this->assertSame(80, $printer->getConfiguredPaperWidthMm());
+        $this->assertFalse($printer->needsIdentification());
     }
 
     #[Test]
