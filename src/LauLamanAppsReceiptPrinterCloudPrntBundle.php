@@ -145,7 +145,11 @@ final class LauLamanAppsReceiptPrinterCloudPrntBundle extends AbstractBundle
         $services->alias(CloudPrntServer::class, 'receipt_printer_cloudprnt.server');
 
         $services->set('receipt_printer_cloudprnt.receipt_printer_factory', ReceiptPrinterFactory::class)
-            ->args([service('receipt_printer_cloudprnt.queue')]);
+            ->args([
+                service('receipt_printer_cloudprnt.queue'),
+                // Configured by receipt-printer-symfony, e.g. to allow images from a URL.
+                service('laulamanapps_receipt_printer.driver.star_micronics')->nullOnInvalid(),
+            ]);
         $services->alias(ReceiptPrinterFactory::class, 'receipt_printer_cloudprnt.receipt_printer_factory');
 
         if (class_exists(Command::class)) {
