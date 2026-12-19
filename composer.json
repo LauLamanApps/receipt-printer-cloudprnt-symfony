@@ -28,7 +28,7 @@
     "symfony/routing": "^8.2"
   },
   "require-dev": {
-    "phpunit/phpunit": "^11",
+    "phpunit/phpunit": "^13",
     "doctrine/orm": "^3.0",
     "laulamanapps/receipt-printer": "^1.0",
     "laulamanapps/receipt-printer-driver-star-micronics": "^1.0",
