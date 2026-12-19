@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: "composer"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    ignore:
+      # Sibling laulaman packages are installed from local path
+      # repositories, which Dependabot cannot resolve.
+      - dependency-name: "laulaman/*"
+    groups:
+      composer-minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

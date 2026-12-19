@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrintJob" table="cloudprnt_print_job">
+        <indexes>
+            <index name="idx_cloudprnt_job_mac_status" columns="printer_mac,status"/>
+        </indexes>
+        <unique-constraints>
+            <unique-constraint name="uniq_cloudprnt_job_token" columns="printer_mac,token"/>
+        </unique-constraints>
+        <id name="id" type="integer">
+            <generator strategy="AUTO"/>
+        </id>
+        <field name="token" column="token" length="64"/>
+        <field name="printerMac" column="printer_mac" length="32"/>
+        <field name="mediaType" column="media_type" length="255"/>
+        <field name="payload" column="payload" type="blob"/>
+        <field name="createdAt" column="created_at" type="datetime_immutable"/>
+        <field name="status" column="status" length="16" enum-type="LauLamanApps\ReceiptPrinter\CloudPrnt\Queue\PrintJobStatus">
+            <options>
+                <option name="default">queued</option>
+            </options>
+        </field>
+        <field name="downloadedAt" column="downloaded_at" type="datetime_immutable" nullable="true"/>
+        <field name="completedAt" column="completed_at" type="datetime_immutable" nullable="true"/>
+        <field name="resultCode" column="result_code" length="255" nullable="true"/>
+    </entity>
+</doctrine-mapping>
