@@ -10,7 +10,9 @@ use LauLamanApps\ReceiptPrinter\CloudPrnt\Event\JobPrinted;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Printer\PrinterRepositoryInterface;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Server\CloudPrntServer;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Command\GenerateCertificateCommand;
-use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\CloudPrntController;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\ConfirmJobController;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\DownloadJobController;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\PollController;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrinterRepository;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrintJobQueue;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\LauLamanAppsReceiptPrinterCloudPrntBundle;
@@ -91,7 +93,9 @@ final class CloudPrntIntegrationTest extends TestCase
         $container = $this->compileContainer();
 
         $this->assertInstanceOf(CloudPrntServer::class, $container->get('receipt_printer_cloudprnt.server'));
-        $this->assertInstanceOf(CloudPrntController::class, $container->get(CloudPrntController::class));
+        foreach ([PollController::class, DownloadJobController::class, ConfirmJobController::class] as $controller) {
+            $this->assertInstanceOf($controller, $container->get($controller));
+        }
     }
 
     #[Test]
@@ -101,8 +105,6 @@ final class CloudPrntIntegrationTest extends TestCase
 
         /** @var Printer $printer */
         $printer = $container->get(Printer::class);
-        /** @var CloudPrntController $controller */
-        $controller = $container->get(CloudPrntController::class);
 
         // 1. The application prints a receipt: the job lands in the queue.
         $receipt = \LauLamanApps\ReceiptPrinter\Domain\ReceiptBuilder::create()
@@ -112,7 +114,7 @@ final class CloudPrntIntegrationTest extends TestCase
         $printer->print($receipt);
 
         // 2. The printer polls and is offered the job.
-        $poll = $controller->poll(Request::create('/cloudprnt', 'POST', content: json_encode([
+        $poll = $container->get(PollController::class)(Request::create('/cloudprnt', 'POST', content: json_encode([
             'printerMAC' => self::MAC,
             'statusCode' => '200%20OK',
             'printingInProgress' => false,
@@ -124,7 +126,7 @@ final class CloudPrntIntegrationTest extends TestCase
         $token = $pollData['jobToken'];
 
         // 3. The printer downloads the job.
-        $job = $controller->getJob(Request::create('/cloudprnt', 'GET', [
+        $job = $container->get(DownloadJobController::class)(Request::create('/cloudprnt', 'GET', [
             'mac' => self::MAC,
             'token' => $token,
             'type' => 'application/vnd.star.starprnt',
@@ -134,12 +136,12 @@ final class CloudPrntIntegrationTest extends TestCase
         $this->assertStringContainsString('CloudPRNT test', (string) $job->getContent());
 
         // 4. The printer confirms; the queue is now empty.
-        $controller->confirmJob(Request::create(
+        $container->get(ConfirmJobController::class)(Request::create(
             '/cloudprnt?' . http_build_query(['mac' => self::MAC, 'token' => $token, 'code' => '200 OK']),
             'DELETE'
         ));
 
-        $poll = $controller->poll(Request::create('/cloudprnt', 'POST', content: json_encode([
+        $poll = $container->get(PollController::class)(Request::create('/cloudprnt', 'POST', content: json_encode([
             'printerMAC' => self::MAC,
         ])));
 
@@ -164,7 +166,7 @@ final class CloudPrntIntegrationTest extends TestCase
         $container->get(Printer::class)->print(
             \LauLamanApps\ReceiptPrinter\Domain\ReceiptBuilder::create()->text('Hi')->build()
         );
-        $container->get(CloudPrntController::class)->confirmJob(
+        $container->get(ConfirmJobController::class)(
             Request::create('/cloudprnt?' . http_build_query(['mac' => self::MAC, 'code' => '200 OK']), 'DELETE')
         );
 
@@ -176,10 +178,7 @@ final class CloudPrntIntegrationTest extends TestCase
     {
         $container = $this->compileContainer();
 
-        /** @var CloudPrntController $controller */
-        $controller = $container->get(CloudPrntController::class);
-
-        $response = $controller->getJob(Request::create('/cloudprnt', 'GET', ['mac' => self::MAC]));
+        $response = $container->get(DownloadJobController::class)(Request::create('/cloudprnt', 'GET', ['mac' => self::MAC]));
 
         $this->assertSame(404, $response->getStatusCode());
     }
@@ -189,10 +188,7 @@ final class CloudPrntIntegrationTest extends TestCase
     {
         $container = $this->compileContainer();
 
-        /** @var CloudPrntController $controller */
-        $controller = $container->get(CloudPrntController::class);
-
-        $response = $controller->poll(Request::create('/cloudprnt', 'POST', content: 'not-json'));
+        $response = $container->get(PollController::class)(Request::create('/cloudprnt', 'POST', content: 'not-json'));
 
         $this->assertSame(400, $response->getStatusCode());
     }
@@ -200,8 +196,7 @@ final class CloudPrntIntegrationTest extends TestCase
     #[Test]
     public function itRequiresTheConfiguredCredentialsOnEveryEndpoint(): void
     {
-        $controller = $this->compileContainer(config: ['username' => 'printer', 'password' => 's3cret'])
-            ->get(CloudPrntController::class);
+        $container = $this->compileContainer(config: ['username' => 'printer', 'password' => 's3cret']);
 
         $request = static function (string $method, ?string $password): Request {
             $server = $password === null ? [] : ['PHP_AUTH_USER' => 'printer', 'PHP_AUTH_PW' => $password];
@@ -215,16 +210,16 @@ final class CloudPrntIntegrationTest extends TestCase
         };
 
         foreach ([null, 'wrong'] as $password) {
-            foreach (['poll' => 'POST', 'getJob' => 'GET', 'confirmJob' => 'DELETE'] as $action => $method) {
-                $response = $controller->$action($request($method, $password));
-                $this->assertSame(401, $response->getStatusCode(), $action);
+            foreach ([PollController::class => 'POST', DownloadJobController::class => 'GET', ConfirmJobController::class => 'DELETE'] as $controller => $method) {
+                $response = $container->get($controller)($request($method, $password));
+                $this->assertSame(401, $response->getStatusCode(), $controller);
                 $this->assertStringStartsWith('Basic realm=', (string) $response->headers->get('WWW-Authenticate'));
             }
         }
 
-        $this->assertSame(200, $controller->poll($request('POST', 's3cret'))->getStatusCode());
-        $this->assertSame(404, $controller->getJob($request('GET', 's3cret'))->getStatusCode());
-        $this->assertSame(200, $controller->confirmJob($request('DELETE', 's3cret'))->getStatusCode());
+        $this->assertSame(200, $container->get(PollController::class)($request('POST', 's3cret'))->getStatusCode());
+        $this->assertSame(404, $container->get(DownloadJobController::class)($request('GET', 's3cret'))->getStatusCode());
+        $this->assertSame(200, $container->get(ConfirmJobController::class)($request('DELETE', 's3cret'))->getStatusCode());
     }
 
     #[Test]

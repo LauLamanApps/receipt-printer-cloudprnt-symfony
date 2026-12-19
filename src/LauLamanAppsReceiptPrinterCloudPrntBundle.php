@@ -15,7 +15,10 @@ use LauLamanApps\ReceiptPrinter\CloudPrnt\Queue\PrintJobQueueInterface;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Security\BasicAuthenticator;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Server\CloudPrntServer;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Command\GenerateCertificateCommand;
-use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\CloudPrntController;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\ConfirmJobController;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\DownloadJobController;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\PollController;
+use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Controller\PrinterAuthentication;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrinterRepository;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrintJob;
 use LauLamanApps\ReceiptPrinter\CloudPrnt\Symfony\Doctrine\DoctrinePrintJobQueue;
@@ -157,12 +160,17 @@ final class LauLamanAppsReceiptPrinterCloudPrntBundle extends AbstractBundle
                 ->args([$config['username'], $config['password']]);
         }
 
-        $services->set(CloudPrntController::class)
-            ->args([
-                service('receipt_printer_cloudprnt.server'),
-                $useAuthentication ? service('receipt_printer_cloudprnt.authenticator') : null,
-            ])
-            ->tag('controller.service_arguments')
-            ->public();
+        $services->set('receipt_printer_cloudprnt.printer_authentication', PrinterAuthentication::class)
+            ->args([$useAuthentication ? service('receipt_printer_cloudprnt.authenticator') : null]);
+
+        foreach ([PollController::class, DownloadJobController::class, ConfirmJobController::class] as $controller) {
+            $services->set($controller)
+                ->args([
+                    service('receipt_printer_cloudprnt.server'),
+                    service('receipt_printer_cloudprnt.printer_authentication'),
+                ])
+                ->tag('controller.service_arguments')
+                ->public();
+        }
     }
 }
