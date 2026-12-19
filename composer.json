@@ -18,36 +18,6 @@
     "symfony",
     "bundle"
   ],
-  "repositories": [
-    {
-      "type": "path",
-      "url": "../receipt-printer",
-      "options": {
-        "symlink": true
-      }
-    },
-    {
-      "type": "path",
-      "url": "../receipt-printer-driver-star-micronics",
-      "options": {
-        "symlink": true
-      }
-    },
-    {
-      "type": "path",
-      "url": "../receipt-printer-cloudprnt",
-      "options": {
-        "symlink": true
-      }
-    },
-    {
-      "type": "path",
-      "url": "../receipt-printer-symfony",
-      "options": {
-        "symlink": true
-      }
-    }
-  ],
   "require": {
     "php": "^8.2",
     "laulamanapps/receipt-printer-cloudprnt": "^1.1",
