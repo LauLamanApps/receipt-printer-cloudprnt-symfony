@@ -211,6 +211,7 @@ CloudPRNT events are regular Symfony events, from the
 | `PrinterIdentified` | a printer reported its type, media types or paper width |
 | `PrinterPolled` | every poll (every few seconds: keep listeners cheap) |
 | `PrinterStatusChanged` | the status code changed, e.g. `200 OK` → `410 Out of paper` |
+| `PrinterConditionsChanged` | the conditions in the automatic status changed, e.g. the cover was opened |
 | `PrinterStartedPrinting` / `PrinterFinishedPrinting` | the reported printing state changed between two polls |
 | `JobQueued` | a job was enqueued |
 | `JobDownloaded` | the printer downloaded a job (again on every re-download) |
@@ -246,7 +247,12 @@ $printers->save($printer);
 
 $printer->isOnline();      // polled in the last 60 seconds
 $printer->getStatusCode(); // "200 OK"
+$printer->getConditions(); // e.g. [PrinterCondition::PaperNearEnd]
 ```
+
+The conditions and `PrinterConditionsChanged` need `receipt-printer-cloudprnt` 1.3 or later. They come
+from the printer's automatic status, see
+[Paper, cover and errors](https://github.com/LauLamanApps/receipt-printer-cloudprnt#paper-cover-and-errors).
 
 Jobs are `DoctrinePrintJob` entities with a status (`queued`, `downloaded`,
 `printed`, `failed`) and the result code. They are kept as history: call
